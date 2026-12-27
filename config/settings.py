@@ -123,28 +123,20 @@ AWS_STORAGE_BUCKET_NAME = os.environ.get('AWS_STORAGE_BUCKET_NAME', 'b-boutique-
 AWS_S3_REGION_NAME = os.environ.get('AWS_S3_REGION_NAME', 'us-east-1')
 AWS_S3_ENDPOINT_URL = os.environ.get('AWS_S3_ENDPOINT_URL')
 
-if AWS_S3_ENDPOINT_URL:
-    from storages.backends.s3 import S3Storage
-
-    class CustomS3Storage(S3Storage):
-        def __init__(self, *args, **kwargs):
-            kwargs['endpoint_url'] = AWS_S3_ENDPOINT_URL
-            kwargs['region_name'] = AWS_S3_REGION_NAME
-            kwargs['bucket_name'] = AWS_STORAGE_BUCKET_NAME
-            kwargs['access_key'] = AWS_ACCESS_KEY_ID
-            kwargs['secret_key'] = AWS_SECRET_ACCESS_KEY
-            super().__init__(*args, **kwargs)
-
-    DEFAULT_STORAGE_BACKEND = 'config.settings.CustomS3Storage'
-elif AWS_ACCESS_KEY_ID:
-    DEFAULT_STORAGE_BACKEND = 'storages.backends.s3.S3Storage'
+if AWS_S3_ENDPOINT_URL or AWS_ACCESS_KEY_ID:
+    DEFAULT_STORAGE = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "querystring_auth": False,
+        },
+    }
 else:
-    DEFAULT_STORAGE_BACKEND = 'django.core.files.storage.FileSystemStorage'
+    DEFAULT_STORAGE = {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    }
 
 STORAGES = {
-    "default": {
-        "BACKEND": DEFAULT_STORAGE_BACKEND,
-    },
+    "default": DEFAULT_STORAGE,
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
     },

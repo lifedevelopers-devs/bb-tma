@@ -16,7 +16,7 @@ class ProductAdmin(ModelAdmin):
 
     fieldsets = (
         (None, {
-            'fields': ('name', 'price', 'sizes', 'images', 'image_preview', 'stock', 'is_sold')
+            'fields': ('name', 'price', 'sizes', 'image', 'image_preview', 'stock', 'is_sold')
         }),
         ('Vaqt ma\'lumotlari', {
             'fields': ('created_at',),
@@ -26,14 +26,14 @@ class ProductAdmin(ModelAdmin):
 
     @display(description='Rasm')
     def image_preview(self, obj):
-        if obj.images:
-            return format_html('<img src="{}" style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px;" />', obj.images.url)
+        if obj.image:
+            return format_html('<img src="{}" style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px;" />', obj.image.url)
         return 'Rasm yo\'q'
 
 
 @admin.register(Order)
 class OrderAdmin(ModelAdmin):
-    list_display = ['customer_name', 'product', 'size', 'delivery_type', 'delivery_date', 'is_confirmed', 'created_at']
+    list_display = ['customer_name', 'product', 'size', 'quantity', 'delivery_type', 'delivery_date', 'is_confirmed', 'created_at']
     list_filter = ['is_confirmed', 'delivery_type', 'created_at']
     search_fields = ['customer_name', 'customer_phone', 'product__name']
     ordering = ['-created_at']
@@ -41,7 +41,7 @@ class OrderAdmin(ModelAdmin):
 
     fieldsets = (
         (None, {
-            'fields': ('product', 'customer_name', 'customer_phone', 'size', 'delivery_type', 'delivery_date', 'is_confirmed')
+            'fields': ('product', 'customer_name', 'customer_phone', 'size', 'quantity', 'delivery_type', 'delivery_date', 'delivery_address', 'customer_note', 'is_confirmed')
         }),
         ('Vaqt ma\'lumotlari', {
             'fields': ('created_at',),

@@ -96,13 +96,13 @@
   /* ---------- Floating cart bar ---------- */
   .cart-bar {
     position: fixed; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    display: none; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between;
     padding: 14px 18px; border-radius: 16px; cursor: pointer; z-index: 20;
     background: rgba(18,18,18,.78); border: 1px solid var(--gold);
+    color: var(--text); font: inherit; text-align: left;
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     box-shadow: 0 0 22px rgba(212,175,55,.3), 0 10px 30px rgba(0,0,0,.6);
   }
-  .cart-bar.show { display: flex; }
   .cart-bar .count { font-size: 13px; color: var(--muted); }
   .cart-bar .sum { font-weight: 700; color: var(--gold-soft); }
   .cart-bar .open { font-size: 13px; font-weight: 600; color: var(--gold); }
@@ -148,10 +148,15 @@
 
   .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(212,175,55,.12); }
   .row img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; border: 1px solid var(--glass-border); }
+  .row .ph { width: 56px; height: 56px; flex: none; border-radius: 12px; border: 1px solid var(--glass-border); }
+  .row .ph svg { width: 26px; height: 26px; }
   .row .meta { flex: 1; min-width: 0; }
   .row .name { font-family: var(--serif); font-size: 16px; font-weight: 600; color: var(--gold-soft); }
   .row .each { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .remove { background: none; border: none; color: #c0665a; font-size: 12px; cursor: pointer; padding: 6px 0 0; }
+  .qty-controls { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .qty-controls button { width: 30px; height: 30px; border: 1px solid var(--glass-border); border-radius: 9px; color: var(--gold-soft); background: var(--glass); font-size: 18px; cursor: pointer; }
+  .qty-controls button:disabled { opacity: .4; cursor: not-allowed; }
 
   .total { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 2px 12px; }
   .total span:first-child { color: var(--muted); font-size: 14px; }
@@ -206,10 +211,11 @@
   </main>
 
   <!-- Floating bar that opens the cart -->
-  <div class="cart-bar" id="cartBar" role="button" tabindex="0">
-    <div><div class="count" id="barCount"></div><div class="sum" id="barSum"></div></div>
-    <div class="open">Savatni ochish</div>
-  </div>
+  <button class="cart-bar" id="cartBar" type="button" aria-label="Savatni ochish">
+    <span class="count" id="barCount">0 ta mahsulot</span>
+    <span class="open" id="barOpen">🛒 Savatni ochish (0)</span>
+    <span class="sum" id="barSum">0 UZS</span>
+  </button>
 
   <!-- Cart drawer -->
   <div class="overlay" id="overlay"></div>
@@ -234,6 +240,10 @@
                maxlength="17" placeholder="+998 90 123 45 67" pattern="\+998 \d{2} \d{3} \d{2} \d{2}">
         <div class="err">Raqamni to'liq kiriting: +998 XX XXX XX XX</div>
       </div>
+      <div class="field">
+        <label for="note">Izoh (ixtiyoriy)</label>
+        <textarea id="note" rows="2" placeholder="Buyurtma bo'yicha izoh"></textarea>
+      </div>
     </div>
 
     <!-- Delivery type -->
@@ -245,7 +255,7 @@
         <span><b>Olib ketaman</b><small>Do'kondan o'zim olaman</small></span></label>
     </div>
 
-    <!-- Yetkazib berish manzili (faqat "Yetkazib berish" tanlanganda) -->
+    <!-- Yetkazib berish manzili (faqat yetkazib berish tanlanganda) -->
     <div class="fields" id="deliveryFields">
       <div class="field" id="f-address">
         <label for="address">Yetkazib berish manzili <span class="req">*</span></label>
@@ -254,16 +264,21 @@
       </div>
     </div>
 
-    <!-- Olib ketish kuni va vaqti (faqat "Olib ketaman" tanlanganda) -->
-    <div class="fields hidden" id="pickupFields">
-      <div class="field" id="f-pday">
-        <label for="pickup_date">Kun va soat <span class="req">*</span></label>
-        <input type="text" id="pickup_date" placeholder="Masalan: 27.12.2026 15:00">
-        <div class="err">Kun va soatni kiriting</div>
+    <div class="fields" id="scheduleFields">
+      <div class="field" id="f-date">
+        <label for="orderDate">Kunni tanlang <span class="req">*</span></label>
+        <input type="date" id="orderDate" required>
+        <div class="err">Kunni tanlang</div>
+      </div>
+      <div class="field" id="f-time">
+        <label for="orderTime">Soatni tanlang <span class="req">*</span></label>
+        <input type="time" id="orderTime" required>
+        <div class="err">Soatni tanlang</div>
       </div>
     </div>
 
     <div class="total"><span>Jami</span><span id="total">0 UZS</span></div>
+    <div id="checkoutMessage" aria-live="polite"></div>
     <button class="checkout" id="checkout">Buyurtma berish</button>
   </section>
 
@@ -283,8 +298,10 @@ const cart = {};
 let delivery = 'delivery';
 
 const $ = id => document.getElementById(id);
-const fmt = n => n.toLocaleString('ru-RU').replace(/\u00a0/g, ' ') + ' UZS';
+const fmt = n => Number(n).toLocaleString('ru-RU').replace(/\u00a0/g, ' ') + ' UZS';
 const byId = id => products.find(p => p.id === id);
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const haptic = (kind, type) => tg && tg.HapticFeedback && tg.HapticFeedback[kind](type);
 
 /* ---------- Fetch products ---------- */
@@ -304,7 +321,7 @@ async function fetchProducts() {
 const PH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></svg>';
 function imgHTML(p, cls) {
   if (!p.image) return `<div class="ph ${cls}">${PH_ICON}</div>`;
-  return `<img class="${cls}" src="${p.image}" alt="${p.name}" loading="lazy" onerror="this.outerHTML='<div class=\\'ph ${cls}\\'>${PH_ICON}</div>'">`;
+  return `<img class="${cls}" src="${escapeHTML(p.image)}" alt="${escapeHTML(p.name)}" loading="lazy" onerror="this.outerHTML='<div class=\\'ph ${cls}\\'>${PH_ICON}</div>'">`;
 }
 
 /* ---------- Size parsing ---------- */
@@ -318,18 +335,18 @@ function renderGrid() {
   $('grid').innerHTML = products.map(p => {
     const sizes = parseSizes(p.sizes);
     return `
-      <article class="card ${p.is_sold ? 'sold' : ''}" data-id="${p.id}">
+      <article class="card ${p.is_sold ? 'sold' : ''}">
         ${imgHTML(p, 'thumb')}
         <div class="info">
-          <h3 class="title">${p.name}</h3>
+        <h3 class="title">${escapeHTML(p.name)}</h3>
           <div class="price">${fmt(p.price)}</div>
           <div class="stock">Qoldiq: ${p.stock} ta</div>
           ${p.is_sold ? '<div class="sold-badge">SOTILDI</div>' : ''}
           ${!p.is_sold ? `
-            <div class="sizes" data-sizes="${p.id}">${sizes.map(s =>
-              `<button type="button" class="size" data-pid="${p.id}" data-size="${s}">${s}</button>`).join('')}</div>
+          <div class="sizes" data-sizes="${p.id}">${sizes.map(s =>
+            `<button type="button" class="size" data-pid="${p.id}" data-size="${escapeHTML(s)}">${escapeHTML(s)}</button>`).join('')}</div>
             <div class="size-err" data-err="${p.id}">O'lchamni tanlang</div>
-            <button class="checkout" style="margin-top: 8px; padding: 10px; font-size: 14px;" data-id="${p.id}">Savatchaga qo'shish</button>
+          <button class="checkout add-to-cart" style="margin-top: 8px; padding: 10px; font-size: 14px;" data-id="${p.id}">Savatchaga qo'shish</button>
           ` : ''}
         </div>
       </article>`;
@@ -347,8 +364,13 @@ function renderCart() {
       <div class="row">
         ${imgHTML(p, '')}
         <div class="meta">
-          <div class="name">${p.name}</div>
-          <div class="each">O'lcham: ${l.size} · ${fmt(p.price)} × ${l.qty} = ${fmt(p.price * l.qty)}</div>
+          <div class="name">${escapeHTML(p.name)}</div>
+          <div class="each">O'lcham: ${escapeHTML(l.size)} · ${fmt(p.price)} × ${l.qty} = ${fmt(p.price * l.qty)}</div>
+          <div class="qty-controls">
+            <button type="button" data-qty="-1" data-key="${escapeHTML(k)}" aria-label="Kamaytirish">−</button>
+            <span>${l.qty}</span>
+            <button type="button" data-qty="1" data-key="${escapeHTML(k)}" aria-label="Ko'paytirish" ${l.qty >= p.stock ? 'disabled' : ''}>+</button>
+          </div>
           <button class="remove" data-remove="${k}">O'chirish</button>
         </div>
       </div>`;
@@ -356,10 +378,14 @@ function renderCart() {
 
   $('total').textContent = fmt(sum);
   $('checkout').disabled = !keys.length;
+  if (keys.length) {
+    $('checkout').textContent = 'Buyurtma berish';
+    $('checkoutMessage').textContent = '';
+    $('checkoutMessage').className = '';
+  }
   $('barCount').textContent = count + ' ta mahsulot';
+  $('barOpen').textContent = `🛒 Savatni ochish (${count})`;
   $('barSum').textContent = fmt(sum);
-  $('cartBar').classList.toggle('show', count > 0);
-  if (!count) closeDrawer();
 }
 
 function totals() {
@@ -374,7 +400,8 @@ const closeDrawer = () => { $('overlay').classList.remove('show'); $('drawer').c
 
 /* ---------- Add to cart ---------- */
 function addToCart(btn) {
-  const id = btn.dataset.id;
+  const id = Number(btn.dataset.id);
+  const product = byId(id);
   const selectedSize = document.querySelector(`.size[data-pid="${id}"].active`);
   const size = selectedSize ? selectedSize.dataset.size : null;
 
@@ -389,6 +416,10 @@ function addToCart(btn) {
 
   const k = id + '__' + size;
   cart[k] = cart[k] || { id, size, qty: 0 };
+  if (cart[k].qty >= product.stock) {
+    alert('Ombordagi mavjud miqdordan ortiq qo‘shib bo‘lmaydi');
+    return;
+  }
   cart[k].qty++;
   haptic('impactOccurred', 'light');
   btn.textContent = "Qo'shildi";
@@ -405,11 +436,20 @@ document.addEventListener('click', e => {
     document.querySelectorAll(`[data-err="${pid}"]`).forEach(x => x.classList.remove('show'));
     return;
   }
-  const add = e.target.closest('[data-id]');
-  if (add && !add.closest('.items')) return addToCart(add);
+  const add = e.target.closest('.add-to-cart');
+  if (add) return addToCart(add);
 });
 
 $('items').addEventListener('click', e => {
+  const qtyButton = e.target.closest('[data-qty]');
+  if (qtyButton) {
+    const key = qtyButton.dataset.key;
+    if (cart[key]) {
+      const next = cart[key].qty + Number(qtyButton.dataset.qty);
+      if (next > 0 && next <= byId(cart[key].id).stock) cart[key].qty = next;
+      else if (next === 0) delete cart[key];
+    }
+  }
   if (e.target.dataset.remove) delete cart[e.target.dataset.remove];
   renderCart();
 });
@@ -418,8 +458,7 @@ document.querySelectorAll('input[name="delivery"]').forEach(r => r.addEventListe
   delivery = r.value;
   document.querySelectorAll('.dopt').forEach(l => l.classList.toggle('active', l.querySelector('input').checked));
   $('deliveryFields').classList.toggle('hidden', delivery !== 'delivery');
-  $('pickupFields').classList.toggle('hidden', delivery !== 'pickup');
-  ['f-address','f-pday'].forEach(id => $(id).classList.remove('invalid'));
+  $('f-address').classList.remove('invalid');
 }));
 
 $('cartBar').addEventListener('click', openDrawer);
@@ -448,10 +487,11 @@ $('phone').addEventListener('blur', e => { if (e.target.value.replace(/\D/g, '')
 function validate() {
   const checks = [
     ['f-name', $('name').value.trim().length >= 2],
-    ['f-phone', PHONE_RE.test($('phone').value)]
+    ['f-phone', PHONE_RE.test($('phone').value)],
+    ['f-date', Boolean($('orderDate').value)],
+    ['f-time', Boolean($('orderTime').value)]
   ];
   if (delivery === 'delivery') checks.push(['f-address', $('address').value.trim().length >= 5]);
-  else checks.push(['f-pday', $('pickup_date').value.trim().length >= 5]);
   let firstBad = null;
   checks.forEach(([id, ok]) => {
     $(id).classList.toggle('invalid', !ok);
@@ -464,8 +504,9 @@ function validate() {
   }
   return !firstBad;
 }
-['name', 'phone', 'address', 'pickup_date'].forEach(id =>
-  $(id).addEventListener('input', () => $('f-' + id).classList.remove('invalid')));
+[['name', 'f-name'], ['phone', 'f-phone'], ['address', 'f-address'],
+ ['orderDate', 'f-date'], ['orderTime', 'f-time']].forEach(([input, field]) =>
+  $(input).addEventListener('input', () => $(field).classList.remove('invalid')));
 
 /* ---------- Checkout ---------- */
 $('checkout').addEventListener('click', async () => {
@@ -474,58 +515,47 @@ $('checkout').addEventListener('click', async () => {
   const cartData = {
     items: Object.values(cart).map(l => {
       const p = byId(l.id);
-      return { product_id: l.id, name: p.name, size: l.size, price: p.price, quantity: l.qty };
+      return { product_id: l.id, size: l.size, quantity: l.qty };
     }),
     customer: {
       name: $('name').value.trim(),
-      phone: '+' + $('phone').value.replace(/\D/g, ''),
+      phone: $('phone').value.trim(),
     },
-    delivery: delivery === 'delivery'
-      ? { type: 'delivery', address: $('address').value.trim() }
-      : { type: 'pickup', pickup_date: $('pickup_date').value.trim() },
+    note: $('note').value.trim(),
+    delivery: {
+      type: delivery,
+      address: delivery === 'delivery' ? $('address').value.trim() : '',
+      date: $('orderDate').value,
+      time: $('orderTime').value,
+    }
   };
 
   try {
     $('checkout').disabled = true;
     $('checkout').textContent = 'Yuborilmoqda...';
-
-    for (const item of cartData.items) {
-      const formData = new FormData();
-      formData.append('product_id', item.product_id);
-      formData.append('customer_name', cartData.customer.name);
-      formData.append('customer_phone', cartData.customer.phone);
-      formData.append('size', item.size);
-      formData.append('delivery_type', cartData.delivery.type);
-      formData.append('delivery_date', cartData.delivery.pickup_date || cartData.delivery.address || '');
-
-      const response = await fetch('/api/orders/create/', {
-        method: 'POST',
-        body: formData
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error || 'Buyurtma yuborishda xatolik');
-      }
+    $('checkoutMessage').textContent = '';
+    const response = await fetch('/api/orders/create/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cartData)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || 'Buyurtma yuborishda xatolik');
     }
 
     $('checkout').textContent = 'Buyurtma qabul qilindi ✅';
-    $('checkout').style.background = '#00C851';
+    $('checkoutMessage').className = 'success';
+    $('checkoutMessage').textContent = 'Buyurtmangiz qabul qilindi! Tez orada siz bilan bog‘lanamiz.';
     haptic('notificationOccurred', 'success');
-
-    setTimeout(() => {
-      Object.keys(cart).forEach(k => delete cart[k]);
-      renderCart();
-      closeDrawer();
-      $('checkout').disabled = false;
-      $('checkout').textContent = 'Buyurtma berish';
-      $('checkout').style.background = '';
-      fetchProducts();
-    }, 2000);
+    Object.keys(cart).forEach(k => delete cart[k]);
+    renderCart();
+    fetchProducts();
 
   } catch (error) {
     console.error('Buyurtma yuborishda xatolik:', error);
-    alert('Xatolik: ' + error.message);
+    $('checkoutMessage').className = 'error';
+    $('checkoutMessage').textContent = 'Xatolik: ' + error.message;
     $('checkout').disabled = false;
     $('checkout').textContent = 'Buyurtma berish';
   }
@@ -534,6 +564,9 @@ $('checkout').addEventListener('click', async () => {
 /* ---------- Boot ---------- */
 const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
 if (tgUser) $('name').value = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ');
+const today = new Date();
+$('orderDate').min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+renderCart();
 fetchProducts();
 </script>
 </body>
